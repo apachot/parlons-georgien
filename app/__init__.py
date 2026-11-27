@@ -21,7 +21,7 @@ from sqlalchemy import func, inspect, text
 from sqlalchemy.exc import IntegrityError
 from itsdangerous import BadSignature, SignatureExpired, URLSafeTimedSerializer
 from werkzeug.security import check_password_hash, generate_password_hash
-from .tts import audio_name, normalise_speech
+from .tts import audio_name, ensure_audio_file, is_known_audio_text, normalise_speech
 from .crossword import build_crossword
 
 db = SQLAlchemy()
@@ -1535,8 +1535,15 @@ def create_app(test_config=None):
         except ValueError:
             return jsonify({"error": "Langue audio inconnue."}), 400
         path = Path(app.instance_path) / "audio" / language / filename
-        if not path.is_file():
-            return jsonify({"error": "Cet extrait audio n’a pas encore été généré."}), 404
+        if not path.is_file() or not path.stat().st_size:
+            if not is_known_audio_text(language, text, CONTENT):
+                return jsonify({"error": "Cet extrait ne fait pas partie des contenus audio du site."}), 404
+            try:
+                path = ensure_audio_file(language, text, path,
+                                         Path(app.instance_path) / "tts-voices")
+            except Exception:
+                app.logger.exception("Échec de génération de l’extrait audio (%s).", language)
+                return jsonify({"error": "L’extrait audio n’a pas pu être généré."}), 503
         return send_file(path, mimetype="audio/wav", conditional=True, max_age=86400)
 
     @app.get("/export")
