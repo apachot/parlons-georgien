@@ -250,3 +250,10 @@ footer { border-color: #e9dedb; }
 @media (max-width: 760px) {
   .nav { border-color: #e9dedb; }
 }
+
+.assembled { display: flex; flex-wrap: wrap; align-content: center; align-items: center; gap: 6px; }
+.assembled-word { padding-block: 4px; background: #fff6e8; border-color: #e7d3b5; }
+.assembled-word:hover:not(:disabled) { border-color: #a96a25; background: #fff0d6; }
+.order-controls { display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
+.order-controls .button { padding: 9px 13px; font-size: 11px; }
+.order-controls button:disabled { opacity: .48; cursor: default; transform: none; }

@@ -3,9 +3,44 @@ let answered = false;
 let quizBusy = false;
 let attempts = 0;
 const seen = new Set();
+let orderSelection = [];
+let orderTiles = [];
 const quizBox = document.querySelector('#quiz');
 const mode = quizBox?.dataset.mode || 'mixed';
 const exerciseMode = quizBox?.dataset.exercise === 'mixed' ? '' : (quizBox?.dataset.exercise || '');
+
+function renderOrderSelection() {
+  const assembled = document.querySelector('#assembled-answer');
+  const reset = document.querySelector('#reset-order');
+  if (!assembled) return;
+  assembled.replaceChildren();
+  if (reset) reset.disabled = orderSelection.length === 0;
+  if (!orderSelection.length) {
+    assembled.textContent = 'Touchez les mots dans le bon ordre…';
+    return;
+  }
+  orderSelection.forEach((selection, position) => {
+    if (position) assembled.append(document.createTextNode(' '));
+    const remove = document.createElement('button');
+    remove.type = 'button';
+    remove.className = 'word-tile assembled-word ka';
+    remove.textContent = selection.word;
+    remove.setAttribute('aria-label', `Retirer « ${selection.word} » de la phrase`);
+    remove.title = 'Cliquer pour retirer ce mot';
+    remove.addEventListener('click', () => {
+      orderSelection.splice(position, 1);
+      if (orderTiles[selection.index]) orderTiles[selection.index].disabled = false;
+      renderOrderSelection();
+    });
+    assembled.append(remove);
+  });
+}
+
+function resetOrderSelection() {
+  orderSelection = [];
+  orderTiles.forEach(tile => { tile.disabled = false; });
+  renderOrderSelection();
+}
 
 async function loadQuestion() {
   clearAutoAdvance();
@@ -51,14 +86,34 @@ async function loadQuestion() {
     document.querySelector('#submit-typed').onclick = () => submitAnswer(input.value, document.querySelector('#submit-typed'));
   } else if (exercise === 'order') {
     const bank = document.querySelector('#word-bank'), assembled = document.querySelector('#assembled-answer');
-    bank.innerHTML = ''; assembled.textContent = '';
+    bank.innerHTML = ''; orderSelection = []; orderTiles = [];
+    const submitOrder = document.querySelector('#submit-order');
+    let controls = document.querySelector('#order-controls');
+    if (!controls) {
+      controls = document.createElement('div'); controls.className = 'order-controls'; controls.id = 'order-controls';
+      submitOrder.before(controls); controls.append(submitOrder);
+    }
+    let resetOrder = document.querySelector('#reset-order');
+    if (!resetOrder) {
+      resetOrder = document.createElement('button'); resetOrder.type = 'button'; resetOrder.id = 'reset-order';
+      resetOrder.className = 'button secondary'; resetOrder.textContent = 'Tout effacer';
+      controls.prepend(resetOrder);
+    }
+    resetOrder.onclick = resetOrderSelection;
     const words = [...question.order_words].sort(() => Math.random() - .5);
     words.forEach((word, index) => {
       const button = document.createElement('button'); button.className = 'word-tile ka'; button.textContent = word;
-      button.onclick = () => { if (button.disabled) return; button.disabled = true; assembled.textContent += (assembled.textContent ? ' ' : '') + word; };
+      button.onclick = () => {
+        if (button.disabled) return;
+        button.disabled = true;
+        orderSelection.push({word, index});
+        renderOrderSelection();
+      };
+      orderTiles[index] = button;
       bank.append(button);
     });
-    document.querySelector('#submit-order').onclick = e => submitAnswer(assembled.textContent, e.currentTarget);
+    renderOrderSelection();
+    submitOrder.onclick = e => submitAnswer(orderSelection.map(item => item.word).join(' '), e.currentTarget);
   } else {
     const choices = [...question.choices].sort(() => Math.random() - .5);
     choices.forEach(label => {
@@ -110,8 +165,7 @@ async function submitAnswer(value, button) {
   if (!result.correct) {
     if (!['type', 'order'].includes(question.exercise)) button.classList.add('choice-wrong');
     if (question.exercise === 'order') {
-      document.querySelectorAll('.word-tile').forEach(tile => { tile.disabled = false; });
-      document.querySelector('#assembled-answer').textContent = '';
+      resetOrderSelection();
     } else if (question.exercise !== 'type') {
       button.disabled = true;
     }
@@ -137,6 +191,9 @@ async function submitAnswer(value, button) {
   document.querySelectorAll('#quiz-choices .choice').forEach(c => c.disabled = true);
   button.classList.add('choice-correct');
   document.querySelectorAll('.word-tile').forEach(c => c.disabled = true);
+  document.querySelectorAll('#assembled-answer .assembled-word').forEach(c => c.disabled = true);
+  const resetOrderButton = document.querySelector('#reset-order');
+  if (resetOrderButton) resetOrderButton.disabled = true;
   document.querySelector('#submit-typed').disabled = true;
   document.querySelector('#submit-order').disabled = true;
   document.querySelector('#georgian-input').disabled = true;
